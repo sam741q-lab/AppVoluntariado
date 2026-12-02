@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "512322798502",
+    "project_id": "voluntariados-unamad",
+    "storage_bucket": "voluntariados-unamad.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:512322798502:android:51d144ad92a18258c58567",
+        "android_client_info": {
+          "package_name": "com.example.voluntariadosapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC5m5P1fK_CnE2MaIF52IaC6ePBYOQPfq8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

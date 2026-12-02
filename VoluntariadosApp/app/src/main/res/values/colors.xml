@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Identidad UNAMAD -->
+    <color name="unamad_primary">#C2185B</color> <!-- Magenta/Vino -->
+    <color name="unamad_primary_dark">#88103F</color>
+    <color name="unamad_accent">#F57C00</color> <!-- Naranja para botones -->
+
+    <!-- Categorías y Estados -->
+    <color name="amazonia_green">#2E7D32</color> <!-- Ambiental -->
+    <color name="edu_blue">#1976D2</color> <!-- Educativo -->
+    <color name="social_purple">#7B1FA2</color> <!-- Social -->
+    <color name="health_red">#D32F2F</color> <!-- Salud -->
+
+    <!-- Fondos y Textos -->
+    <color name="bg_light_gray">#F4F6F9</color>
+    <color name="text_primary">#212121</color>
+    <color name="text_secondary">#757575</color>
+
+    <!-- Colores base por defecto para el tema -->
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

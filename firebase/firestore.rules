@@ -1,0 +1,460 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Voluntariados UNAMAD
+// ===============================================================
+//
+// This security rules file enforces the following data structures:
+//
+// 1. Collection: /administradores/{adminUid}
+//    Document ID: Firebase Auth UID of the administrator
+//    Fields:
+//      - uid: string (required, == adminUid, 1..128 chars, immutable on update)
+//      - email: string (required, valid email format, 5..150 chars)
+//      - nombre: string (required, 1..120 chars)
+//      - rol: string (required, 2..50 chars, e.g. 'admin', 'superadmin')
+//      - creadoEn: int | timestamp (required, epoch ms >= 0 or server timestamp)
+//      - actualizadoEn: int | timestamp (optional, epoch ms >= 0 or server timestamp)
+//      - creadoPor: string (optional, 1..128 chars)
+//      - activo: bool (optional)
+//
+// 2. Collection: /usuarios/{userId}
+//    Document ID: Firebase Auth UID of the student (NO password fields allowed)
+//    Fields:
+//      - uid: string (required, == userId, 1..128 chars, immutable)
+//      - codigoEstudiante: string (required, 2..25 chars, immutable for student)
+//      - nombres: string (required, 2..120 chars)
+//      - escuelaProfesional: string (required, 2..120 chars)
+//      - ciclo: string | int (optional, string 0..30 chars or int 0..20)
+//      - telefono: string (optional, 0..30 chars)
+//      - correoContacto: string (optional, empty or valid email, 0..150 chars)
+//      - bio: string (optional, 0..500 chars)
+//      - rol: string (required, strictly 'estudiante', immutable)
+//      - creadoEn: int (required, epoch ms >= 0, immutable for student)
+//      - actualizadoEn: int (required, epoch ms >= 0)
+//
+// 3. Collection: /programas/{programaId}
+//    Document ID: Auto-generated or deterministic program ID
+//    Fields:
+//      - titulo: string (required, 1..150 chars)
+//      - categoria: string (required, 1..50 chars)
+//      - fecha: string (required, 1..60 chars)
+//      - lugar: string (required, 1..150 chars)
+//      - cuposTotales: int (required, 1..100000)
+//      - cupos: int (required, 0..cuposTotales)
+//      - horas: int (required, 1..10000)
+//      - organizador: string (required, 1..120 chars)
+//      - descripcion: string (required, 1..2000 chars)
+//      - estado: string (optional, 0..40 chars)
+//      - requisitos: string (optional, 0..1000 chars)
+//      - modalidad: string (optional, 0..50 chars)
+//      - creadoEn: int | timestamp (optional)
+//      - actualizadoEn: int | timestamp (optional)
+//
+// 4. Collection: /inscripciones/{inscripcionId}
+//    Document ID: Deterministic `${uid}_${programaId}`
+//    Fields:
+//      - uid: string (required, 1..128 chars, immutable)
+//      - programaId: string (required, 1..128 chars, immutable)
+//      - codigoEstudiante: string (optional, 0..25 chars)
+//      - estudianteNombre: string (optional, 0..120 chars)
+//      - escuelaProfesional: string (optional, 0..120 chars)
+//      - programaTitulo: string (optional, 0..150 chars)
+//      - programaCategoria: string (optional, 0..50 chars)
+//      - programaHoras: int (optional, 0..10000)
+//      - estadoParticipacion: string (required, 1..40 chars; 'Activo' on student create)
+//      - horasAcreditadas: int (optional, 0..10000; 0 on student create)
+//      - inscritoEn: int | timestamp (optional)
+//      - actualizadoEn: int | timestamp (optional)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is signed in
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user matches a path UID parameter
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user owns the existing document via its `uid` field
+    function isDocOwner() {
+      return isAuthenticated() &&
+        resource != null &&
+        'uid' in resource.data &&
+        resource.data.uid == request.auth.uid;
+    }
+
+    // Check if the user is one of the designated bootstrap root administrators
+    function isBootstrapAdmin() {
+      return isAuthenticated() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in [
+          'shubertgonzalescaller@gmail.com',
+          'admin@unamad.edu.pe'
+        ];
+    }
+
+    // Check if the user has administrator privileges (bootstrap email or /administradores record)
+    function isAdmin() {
+      return isAuthenticated() && (
+        isBootstrapAdmin() ||
+        exists(/databases/$(database)/documents/administradores/$(request.auth.uid))
+      );
+    }
+
+    // Validate that all required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Enforce strict schema (reject any extraneous/unexpected fields)
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 5 &&
+        email.size() <= 150 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate epoch milliseconds integer or Firestore timestamp
+    function isValidTimeValue(val) {
+      return (val is int && val >= 0 && val <= 9999999999999) ||
+        val is timestamp;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidAdmin(data, adminUid) {
+      return hasOnlyAllowedFields([
+          'uid',
+          'email',
+          'nombre',
+          'rol',
+          'creadoEn',
+          'actualizadoEn',
+          'creadoPor',
+          'activo'
+        ]) &&
+        hasRequiredFields(['uid', 'email', 'nombre', 'rol', 'creadoEn']) &&
+        data.uid is string &&
+        data.uid == adminUid &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        isValidEmail(data.email) &&
+        data.nombre is string &&
+        data.nombre.size() >= 1 &&
+        data.nombre.size() <= 120 &&
+        data.rol is string &&
+        data.rol.size() >= 2 &&
+        data.rol.size() <= 50 &&
+        isValidTimeValue(data.creadoEn) &&
+        (!('actualizadoEn' in data) || data.actualizadoEn == null || isValidTimeValue(data.actualizadoEn)) &&
+        (!('creadoPor' in data) || data.creadoPor == null || (data.creadoPor is string && data.creadoPor.size() >= 1 && data.creadoPor.size() <= 128)) &&
+        (!('activo' in data) || data.activo == null || data.activo is bool);
+    }
+
+    function isValidUsuario(data, userId) {
+      return hasOnlyAllowedFields([
+          'uid',
+          'codigoEstudiante',
+          'nombres',
+          'escuelaProfesional',
+          'ciclo',
+          'telefono',
+          'correoContacto',
+          'bio',
+          'rol',
+          'creadoEn',
+          'actualizadoEn'
+        ]) &&
+        hasRequiredFields([
+          'uid',
+          'codigoEstudiante',
+          'nombres',
+          'escuelaProfesional',
+          'rol',
+          'creadoEn',
+          'actualizadoEn'
+        ]) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.codigoEstudiante is string &&
+        data.codigoEstudiante.size() >= 2 &&
+        data.codigoEstudiante.size() <= 25 &&
+        data.nombres is string &&
+        data.nombres.size() >= 2 &&
+        data.nombres.size() <= 120 &&
+        data.escuelaProfesional is string &&
+        data.escuelaProfesional.size() >= 2 &&
+        data.escuelaProfesional.size() <= 120 &&
+        data.rol is string &&
+        data.rol == 'estudiante' &&
+        data.creadoEn is int &&
+        data.creadoEn >= 0 &&
+        data.creadoEn <= 9999999999999 &&
+        data.actualizadoEn is int &&
+        data.actualizadoEn >= 0 &&
+        data.actualizadoEn <= 9999999999999 &&
+        (!('ciclo' in data) || data.ciclo == null ||
+          (data.ciclo is string && data.ciclo.size() <= 30) ||
+          (data.ciclo is int && data.ciclo >= 0 && data.ciclo <= 20)) &&
+        (!('telefono' in data) || data.telefono == null ||
+          (data.telefono is string && data.telefono.size() <= 30)) &&
+        (!('correoContacto' in data) || data.correoContacto == null ||
+          (data.correoContacto is string &&
+           data.correoContacto.size() <= 150 &&
+           (data.correoContacto == '' || isValidEmail(data.correoContacto)))) &&
+        (!('bio' in data) || data.bio == null ||
+          (data.bio is string && data.bio.size() <= 500));
+    }
+
+    function isValidPrograma(data) {
+      return hasOnlyAllowedFields([
+          'titulo',
+          'categoria',
+          'fecha',
+          'lugar',
+          'cuposTotales',
+          'cupos',
+          'horas',
+          'organizador',
+          'descripcion',
+          'estado',
+          'requisitos',
+          'modalidad',
+          'creadoEn',
+          'actualizadoEn'
+        ]) &&
+        hasRequiredFields([
+          'titulo',
+          'categoria',
+          'fecha',
+          'lugar',
+          'cuposTotales',
+          'cupos',
+          'horas',
+          'organizador',
+          'descripcion'
+        ]) &&
+        data.titulo is string &&
+        data.titulo.size() >= 1 &&
+        data.titulo.size() <= 150 &&
+        data.categoria is string &&
+        data.categoria.size() >= 1 &&
+        data.categoria.size() <= 50 &&
+        data.fecha is string &&
+        data.fecha.size() >= 1 &&
+        data.fecha.size() <= 60 &&
+        data.lugar is string &&
+        data.lugar.size() >= 1 &&
+        data.lugar.size() <= 150 &&
+        data.cuposTotales is int &&
+        data.cuposTotales >= 1 &&
+        data.cuposTotales <= 100000 &&
+        data.cupos is int &&
+        data.cupos >= 0 &&
+        data.cupos <= data.cuposTotales &&
+        data.horas is int &&
+        data.horas >= 1 &&
+        data.horas <= 10000 &&
+        data.organizador is string &&
+        data.organizador.size() >= 1 &&
+        data.organizador.size() <= 120 &&
+        data.descripcion is string &&
+        data.descripcion.size() >= 1 &&
+        data.descripcion.size() <= 2000 &&
+        (!('estado' in data) || data.estado == null ||
+          (data.estado is string && data.estado.size() <= 40)) &&
+        (!('requisitos' in data) || data.requisitos == null ||
+          (data.requisitos is string && data.requisitos.size() <= 1000)) &&
+        (!('modalidad' in data) || data.modalidad == null ||
+          (data.modalidad is string && data.modalidad.size() <= 50)) &&
+        (!('creadoEn' in data) || data.creadoEn == null || isValidTimeValue(data.creadoEn)) &&
+        (!('actualizadoEn' in data) || data.actualizadoEn == null || isValidTimeValue(data.actualizadoEn));
+    }
+
+    // Verify atomic student spot update tied to deterministic enrollment create/delete
+    function isStudentProgramSpotUpdate(programaId) {
+      return isAuthenticated() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cupos', 'actualizadoEn']) &&
+        (
+          // Enrollment decrement: -1 spot when creating own enrollment in same transaction
+          (
+            request.resource.data.cupos == resource.data.cupos - 1 &&
+            request.resource.data.cupos >= 0 &&
+            !exists(/databases/$(database)/documents/inscripciones/$(request.auth.uid + '_' + programaId)) &&
+            existsAfter(/databases/$(database)/documents/inscripciones/$(request.auth.uid + '_' + programaId))
+          ) ||
+          // Cancellation increment: +1 spot when deleting own enrollment in same transaction
+          (
+            request.resource.data.cupos == resource.data.cupos + 1 &&
+            request.resource.data.cupos <= resource.data.cuposTotales &&
+            exists(/databases/$(database)/documents/inscripciones/$(request.auth.uid + '_' + programaId)) &&
+            !existsAfter(/databases/$(database)/documents/inscripciones/$(request.auth.uid + '_' + programaId))
+          )
+        );
+    }
+
+    function isValidInscripcion(data, inscripcionId) {
+      return hasOnlyAllowedFields([
+          'uid',
+          'programaId',
+          'codigoEstudiante',
+          'estudianteNombre',
+          'escuelaProfesional',
+          'programaTitulo',
+          'programaCategoria',
+          'programaHoras',
+          'estadoParticipacion',
+          'horasAcreditadas',
+          'inscritoEn',
+          'actualizadoEn'
+        ]) &&
+        hasRequiredFields(['uid', 'programaId', 'estadoParticipacion']) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        data.programaId is string &&
+        data.programaId.size() >= 1 &&
+        data.programaId.size() <= 128 &&
+        inscripcionId == data.uid + '_' + data.programaId &&
+        data.estadoParticipacion is string &&
+        data.estadoParticipacion.size() >= 1 &&
+        data.estadoParticipacion.size() <= 40 &&
+        (!('codigoEstudiante' in data) || data.codigoEstudiante == null ||
+          (data.codigoEstudiante is string && data.codigoEstudiante.size() <= 25)) &&
+        (!('estudianteNombre' in data) || data.estudianteNombre == null ||
+          (data.estudianteNombre is string && data.estudianteNombre.size() <= 120)) &&
+        (!('escuelaProfesional' in data) || data.escuelaProfesional == null ||
+          (data.escuelaProfesional is string && data.escuelaProfesional.size() <= 120)) &&
+        (!('programaTitulo' in data) || data.programaTitulo == null ||
+          (data.programaTitulo is string && data.programaTitulo.size() <= 150)) &&
+        (!('programaCategoria' in data) || data.programaCategoria == null ||
+          (data.programaCategoria is string && data.programaCategoria.size() <= 50)) &&
+        (!('programaHoras' in data) || data.programaHoras == null ||
+          (data.programaHoras is int && data.programaHoras >= 0 && data.programaHoras <= 10000)) &&
+        (!('horasAcreditadas' in data) || data.horasAcreditadas == null ||
+          (data.horasAcreditadas is int && data.horasAcreditadas >= 0 && data.horasAcreditadas <= 10000)) &&
+        (!('inscritoEn' in data) || data.inscritoEn == null || isValidTimeValue(data.inscritoEn)) &&
+        (!('actualizadoEn' in data) || data.actualizadoEn == null || isValidTimeValue(data.actualizadoEn));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Administrators (/administradores/{adminUid})
+    match /administradores/{adminUid} {
+      allow read: if isOwner(adminUid) || isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidAdmin(request.resource.data, adminUid);
+
+      allow update: if isAdmin() &&
+        isValidAdmin(request.resource.data, adminUid) &&
+        request.resource.data.uid == resource.data.uid;
+
+      allow delete: if isAdmin() && request.auth.uid != adminUid;
+    }
+
+    // 2. Student Profiles (/usuarios/{userId}) — Strictly no password fields
+    match /usuarios/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+
+      allow create: if isAuthenticated() &&
+        isValidUsuario(request.resource.data, userId) &&
+        (isOwner(userId) || isAdmin());
+
+      allow update: if isAuthenticated() &&
+        isValidUsuario(request.resource.data, userId) &&
+        (
+          (
+            isOwner(userId) &&
+            request.resource.data.uid == resource.data.uid &&
+            request.resource.data.codigoEstudiante == resource.data.codigoEstudiante &&
+            request.resource.data.rol == 'estudiante' &&
+            request.resource.data.creadoEn == resource.data.creadoEn
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // 3. Volunteer Programs (/programas/{programaId})
+    match /programas/{programaId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAdmin() &&
+        isValidPrograma(request.resource.data);
+
+      allow update: if isAuthenticated() &&
+        isValidPrograma(request.resource.data) &&
+        (
+          isStudentProgramSpotUpdate(programaId) ||
+          isAdmin()
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // 4. Program Enrollments (/inscripciones/{inscripcionId})
+    match /inscripciones/{inscripcionId} {
+      // Allow authenticated student to get non-existent own enrollment doc inside transactions
+      allow get: if (
+          isAuthenticated() &&
+          (resource == null || ('uid' in resource.data && resource.data.uid == request.auth.uid))
+        ) ||
+        isAdmin();
+
+      // Align with student query: where('uid', '==', request.auth.uid)
+      allow list: if (isAuthenticated() && resource.data.uid == request.auth.uid) ||
+        isAdmin();
+
+      allow create: if isAuthenticated() &&
+        isValidInscripcion(request.resource.data, inscripcionId) &&
+        (
+          (
+            request.resource.data.uid == request.auth.uid &&
+            inscripcionId == request.auth.uid + '_' + request.resource.data.programaId &&
+            request.resource.data.estadoParticipacion == 'Activo' &&
+            (!('horasAcreditadas' in request.resource.data) ||
+             request.resource.data.horasAcreditadas == null ||
+             request.resource.data.horasAcreditadas == 0)
+          ) ||
+          isAdmin()
+        );
+
+      allow update: if isAdmin() &&
+        isValidInscripcion(request.resource.data, inscripcionId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.programaId == resource.data.programaId;
+
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
