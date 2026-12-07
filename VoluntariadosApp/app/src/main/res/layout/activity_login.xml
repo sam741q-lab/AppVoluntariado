@@ -159,6 +159,17 @@
                     app:cornerRadius="10dp"
                     app:strokeColor="@color/unamad_primary" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnVerTerminosLogin"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Términos y Condiciones de Uso"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

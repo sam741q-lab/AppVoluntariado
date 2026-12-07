@@ -22,7 +22,8 @@ import {
   X,
   Lock,
   Smartphone,
-  FileDown
+  FileDown,
+  FileText
 } from 'lucide-react';
 import { auth, ALLOWED_ROOT_ADMINS } from './firebase';
 import { exportProgramReportPdf } from './utils/pdfReport';
@@ -156,6 +157,7 @@ export default function App() {
 
   // Student Detail Modal
   const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
+  const [termsModalOpen, setTermsModalOpen] = useState(false);
 
   // Live clock for elapsed time
   useEffect(() => {
@@ -543,8 +545,43 @@ export default function App() {
                 ? 'Ingresar al Panel Web'
                 : 'Registrar y Entrar al Panel'}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setTermsModalOpen(true)}
+              className="btn btn-sm"
+              style={{ background: 'transparent', color: '#64748B', marginTop: 2 }}
+            >
+              <FileText size={14} />
+              Términos y Condiciones de Uso
+            </button>
           </form>
         </div>
+
+        {termsModalOpen && (
+          <div className="modal-backdrop" onClick={() => setTermsModalOpen(false)}>
+            <div className="modal-panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h2 style={{ fontSize: 18, fontWeight: 800 }}>Términos y Condiciones • UNAMAD</h2>
+                <button className="btn btn-outline btn-sm" onClick={() => setTermsModalOpen(false)}>
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="modal-body" style={{ fontSize: 13.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 11 }}>
+                <div><strong>1. Uso institucional:</strong> Sistema exclusivo de la UNAMAD (DPSEU, facultades y escuelas) para gestionar e inscribir estudiantes en programas de voluntariado y proyección social.</div>
+                <div><strong>2. Cuenta y veracidad:</strong> El acceso estudiantil requiere código universitario real y datos verídicos; el acceso administrativo es personal e intransferible.</div>
+                <div><strong>3. Compromiso y gestión de cupos:</strong> Cada inscripción reserva un cupo oficial. El estudiante debe asistir puntualmente o cancelar con anticipación para liberar la vacante.</div>
+                <div><strong>4. Acreditación de horas:</strong> Las horas de proyección social se acreditan tras la verificación de asistencia y cumplimiento por el responsable del programa.</div>
+                <div><strong>5. Privacidad y seguridad:</strong> Los datos académicos se destinan únicamente a fines institucionales y reportes oficiales. Las contraseñas se almacenan encriptadas en Firebase Authentication y nunca son visibles.</div>
+              </div>
+              <div className="modal-footer">
+                <button className="btn btn-primary" onClick={() => setTermsModalOpen(false)}>
+                  Entendido
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -599,6 +636,14 @@ export default function App() {
             <strong>{adminUser.email}</strong>
             <span>Administrador Verificado</span>
           </div>
+          <button
+            className="btn btn-sm"
+            onClick={() => setTermsModalOpen(true)}
+            style={{ width: '100%', background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.85)' }}
+          >
+            <FileText size={14} />
+            Términos y Condiciones
+          </button>
           <button className="btn btn-outline btn-sm" onClick={logoutAdmin} style={{ width: '100%' }}>
             <LogOut size={15} />
             Cerrar Sesión
@@ -1490,6 +1535,31 @@ export default function App() {
             <div className="modal-footer">
               <button className="btn btn-outline" onClick={() => setSelectedStudentDetail(null)}>
                 Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {termsModalOpen && (
+        <div className="modal-backdrop" onClick={() => setTermsModalOpen(false)}>
+          <div className="modal-panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 style={{ fontSize: 18, fontWeight: 800 }}>Términos y Condiciones • UNAMAD</h2>
+              <button className="btn btn-outline btn-sm" onClick={() => setTermsModalOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ fontSize: 13.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 11 }}>
+              <div><strong>1. Uso institucional:</strong> Sistema exclusivo de la UNAMAD (DPSEU, facultades y escuelas) para gestionar e inscribir estudiantes en programas de voluntariado y proyección social.</div>
+              <div><strong>2. Cuenta y veracidad:</strong> El acceso estudiantil requiere código universitario real y datos verídicos; el acceso administrativo es personal e intransferible.</div>
+              <div><strong>3. Compromiso y gestión de cupos:</strong> Cada inscripción reserva un cupo oficial. El estudiante debe asistir puntualmente o cancelar con anticipación para liberar la vacante.</div>
+              <div><strong>4. Acreditación de horas:</strong> Las horas de proyección social se acreditan tras la verificación de asistencia y cumplimiento por el responsable del programa.</div>
+              <div><strong>5. Privacidad y seguridad:</strong> Los datos académicos se destinan únicamente a fines institucionales y reportes oficiales. Las contraseñas se almacenan encriptadas en Firebase Authentication y nunca son visibles.</div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-primary" onClick={() => setTermsModalOpen(false)}>
+                Entendido
               </button>
             </div>
           </div>

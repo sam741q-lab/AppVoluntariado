@@ -67,6 +67,10 @@ class LoginActivity : AppCompatActivity() {
         btnIrRegistro.setOnClickListener {
             startActivity(Intent(this, RegistroActivity::class.java))
         }
+
+        findViewById<MaterialButton>(R.id.btnVerTerminosLogin).setOnClickListener {
+            TerminosCondicionesDialog.mostrar(this)
+        }
     }
 
     override fun onStart() {

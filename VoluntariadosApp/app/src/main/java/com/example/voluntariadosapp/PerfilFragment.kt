@@ -68,6 +68,10 @@ class PerfilFragment : Fragment() {
             guardarPerfil()
         }
 
+        view.findViewById<MaterialButton>(R.id.btnVerTerminosPerfil).setOnClickListener {
+            TerminosCondicionesDialog.mostrar(requireContext())
+        }
+
         btnCerrarSesion.setOnClickListener {
             VoluntariadoRepository.cerrarSesion()
             val intent = Intent(requireContext(), LoginActivity::class.java)

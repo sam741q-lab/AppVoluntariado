@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.textfield.TextInputEditText
 
 class RegistroActivity : AppCompatActivity() {
@@ -54,6 +55,8 @@ class RegistroActivity : AppCompatActivity() {
         val etCorreo = findViewById<TextInputEditText>(R.id.etCorreoRegistro)
         val etPassword = findViewById<TextInputEditText>(R.id.etPasswordRegistro)
         val etConfirm = findViewById<TextInputEditText>(R.id.etConfirmPasswordRegistro)
+        val cbTerminos = findViewById<MaterialCheckBox>(R.id.cbTerminosRegistro)
+        val btnVerTerminos = findViewById<MaterialButton>(R.id.btnVerTerminosRegistro)
         val progress = findViewById<ProgressBar>(R.id.progressRegistro)
         val btnCrear = findViewById<MaterialButton>(R.id.btnCrearCuenta)
         val btnVolver = findViewById<MaterialButton>(R.id.btnVolverLogin)
@@ -61,6 +64,12 @@ class RegistroActivity : AppCompatActivity() {
         actvEscuela.setAdapter(
             ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, escuelasUnamad)
         )
+
+        btnVerTerminos.setOnClickListener {
+            TerminosCondicionesDialog.mostrar(this) {
+                cbTerminos.isChecked = true
+            }
+        }
 
         btnVolver.setOnClickListener { finish() }
 
@@ -102,6 +111,15 @@ class RegistroActivity : AppCompatActivity() {
             if (pass != confirm) {
                 etConfirm.error = "Las contraseñas no coinciden"
                 etConfirm.requestFocus()
+                return@setOnClickListener
+            }
+            if (!cbTerminos.isChecked) {
+                Toast.makeText(
+                    this,
+                    "Debes aceptar los Términos y Condiciones para crear tu cuenta",
+                    Toast.LENGTH_SHORT
+                ).show()
+                cbTerminos.requestFocus()
                 return@setOnClickListener
             }
 
